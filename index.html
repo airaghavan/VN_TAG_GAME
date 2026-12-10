@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>TAG! — Building Chase</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas { display: block; }
+  .hidden { display: none !important; }
+
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,10,20,.72); backdrop-filter: blur(4px); z-index: 20; padding: 16px; overflow: auto; }
+  .card { background: #1b1f33; border: 1px solid #2f3555; border-radius: 18px; padding: 26px 28px; width: min(480px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .card h1 { margin: 0 0 4px; font-size: 40px; letter-spacing: 2px; }
+  .card h1 span { color: #ff4d5e; }
+  .card h2 { margin: 0 0 10px; font-size: 26px; }
+  .sub { color: #a9b0d0; margin: 0 0 18px; font-size: 14px; line-height: 1.45; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; font-size: 15px; }
+  label small { display: block; color: #8a91b4; font-size: 12px; }
+  input, select { width: 130px; padding: 8px 10px; border-radius: 9px; border: 1px solid #3a4168; background: #11142a; color: #fff; font-size: 15px; }
+  button { cursor: pointer; border: 0; border-radius: 11px; padding: 12px 18px; font-size: 16px; font-weight: 700; background: #ff4d5e; color: #fff; }
+  button.secondary { background: #343b63; }
+  button:hover { filter: brightness(1.1); }
+  .row { display: flex; gap: 10px; margin-top: 18px; }
+  .row button { flex: 1; }
+  .howto { margin-top: 16px; font-size: 13px; color: #a9b0d0; line-height: 1.55; background: #141830; border-radius: 10px; padding: 10px 14px; }
+  .howto b { color: #fff; }
+  kbd { background: #2c3258; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+  th, td { padding: 6px 6px; text-align: left; border-bottom: 1px solid #2a3050; }
+  th { color: #8a91b4; font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  tr.me td { color: #ffd84d; font-weight: 700; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #hudLeft { position: absolute; left: 14px; top: 12px; }
+  #role { font-weight: 800; font-size: 18px; padding: 6px 12px; border-radius: 10px; display: inline-block; }
+  #role.it { background: #ff4d5e; }
+  #role.run { background: #2fbf71; }
+  #stats { margin-top: 6px; font-size: 13px; text-shadow: 0 1px 3px #000; }
+  .bar { margin-top: 6px; width: 140px; height: 8px; border-radius: 4px; background: rgba(0,0,0,.45); overflow: hidden; }
+  #dashBar { height: 100%; width: 100%; background: #4dc3ff; }
+  #hudCenter { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); text-align: center; text-shadow: 0 2px 6px #000; }
+  #levelName { font-size: 14px; font-weight: 700; opacity: .95; }
+  #timer { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  #timer.low { color: #ff4d5e; }
+  #pauseBtn { position: absolute; right: 14px; bottom: 14px; pointer-events: auto; padding: 8px 12px; background: rgba(0,0,0,.45); }
+  #flash { position: fixed; left: 50%; top: 26%; transform: translate(-50%,-50%); font-size: 30px; font-weight: 900; text-align: center; text-shadow: 0 3px 10px #000; z-index: 15; pointer-events: none; transition: opacity .3s; opacity: 0; white-space: nowrap; }
+  #feed { position: fixed; left: 14px; bottom: 14px; z-index: 11; font-size: 13px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+  #feed div { margin-top: 3px; background: rgba(0,0,0,.35); padding: 3px 8px; border-radius: 6px; display: table; }
+
+  #touch { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+  #stick { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); display: none; transform: translate(-50%,-50%); }
+  #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255,255,255,.5); }
+  #dashBtn { position: absolute; right: 24px; bottom: 70px; width: 84px; height: 84px; border-radius: 50%; pointer-events: auto; background: rgba(77,195,255,.55); font-size: 15px; }
+  @media (max-width: 600px) { #timer { font-size: 26px; } #role { font-size: 15px; } .card h1 { font-size: 32px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="hudLeft">
+    <div id="role" class="run">RUNNER</div>
+    <div id="stats"></div>
+    <div class="bar"><div id="dashBar"></div></div>
+  </div>
+  <div id="hudCenter"><div id="levelName"></div><div id="timer">2:00</div></div>
+  <button id="pauseBtn" class="secondary">⏸ Pause</button>
+</div>
+<div id="flash"></div>
+<div id="feed"></div>
+<div id="touch" class="hidden"><div id="stick"><div id="knob"></div></div><button id="dashBtn">DASH</button></div>
+
+<div id="menu" class="overlay">
+  <div class="card">
+    <h1>TAG<span>!</span></h1>
+    <p class="sub">Chase or be chased through a giant building. Every level is a brand-new layout in a new colour.</p>
+    <label>Your name <input id="inName" value="You" maxlength="12"></label>
+    <label><span>Number of players<small>including you (2–20)</small></span><input id="inPlayers" type="number" min="2" max="20" value="6"></label>
+    <label><span>Number of taggers<small>players who are "IT"</small></span><input id="inTaggers" type="number" min="1" max="10" value="1"></label>
+    <label><span>Timer per level<small>minutes (default 2)</small></span><input id="inMinutes" type="number" min="0.5" max="30" step="0.5" value="2"></label>
+    <label>Your starting role
+      <select id="inRole"><option value="random">Random</option><option value="runner">Runner</option><option value="tagger">Tagger (IT)</option></select>
+    </label>
+    <div class="row"><button id="startBtn">▶ Start game</button></div>
+    <div class="howto">
+      <b>Move:</b> <kbd>WASD</kbd> / arrow keys (or drag on touch screens) &nbsp; <b>Dash:</b> <kbd>Space</kbd> / <kbd>Shift</kbd> &nbsp; <b>Pause:</b> <kbd>Esc</kbd><br>
+      <b>Tagger (IT):</b> touch a runner to tag them — they become IT and you become a runner.<br>
+      <b>Runner:</b> stay away from whoever is IT. No tag-backs for 2 seconds.<br>
+      When the timer ends, whoever spent the <b>least time as IT</b> wins the level.
+    </div>
+  </div>
+</div>
+
+<div id="results" class="overlay hidden">
+  <div class="card">
+    <h2 id="resTitle">Level complete</h2>
+    <p class="sub" id="resSub"></p>
+    <table><thead><tr><th>#</th><th>Player</th><th>Time IT</th><th>Tags</th><th>Pts</th><th>Total</th></tr></thead><tbody id="resBody"></tbody></table>
+    <div class="row"><button class="secondary" id="menuBtn">Menu</button><button id="nextBtn">Next level ▶</button></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card" style="text-align:center">
+    <h2>Paused</h2>
+    <div class="row"><button class="secondary" id="quitBtn">Quit to menu</button><button id="resumeBtn">Resume</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+let DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.floor(innerWidth * DPR); cv.height = Math.floor(innerHeight * DPR);
+  cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+}
+addEventListener('resize', resize); resize();
+
+// ---------- helpers ----------
+const TILE = 40, R = 13;
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+// ---------- sound ----------
+let actx = null;
+function beep(freq, dur = 0.12, type = 'square', vol = 0.06) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.value = vol;
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+
+// ---------- state ----------
+let settings = { name: 'You', players: 6, taggers: 1, minutes: 2, role: 'random' };
+let level = 0, state = 'menu';
+let GW = 0, GH = 0, grid = null, openness = null, palette = null, buildingName = '', styleName = '', minimap = null;
+let ents = [], player = null, timeLeft = 0, totalTime = 0, releaseT = 0;
+let particles = [], flashT = 0;
+let tField = null, tFieldT = 0;
+let totals = {}, botNames = [];
+
+// ---------- building generation ----------
+const I = (x, y) => y * GW + x;
+const isWall = (x, y) => x < 0 || y < 0 || x >= GW || y >= GH || grid[I(x, y)] !== 0;
+const tileOfXY = (x, y) => I(Math.floor(x / TILE), Math.floor(y / TILE));
+const tileOf = e => tileOfXY(e.x, e.y);
+const cxOf = t => (t % GW) * TILE + TILE / 2;
+const cyOf = t => Math.floor(t / GW) * TILE + TILE / 2;
+
+function floorCount() { let n = 0; for (let i = 0; i < grid.length; i++) if (grid[i] === 0) n++; return n; }
+function connected() {
+  let start = -1; for (let i = 0; i < grid.length; i++) if (grid[i] === 0) { start = i; break; }
+  if (start < 0) return false;
+  const n = bfsFrom(start, 1e9);
+  return n === floorCount();
+}
+
+function generateBuilding() {
+  const style = pick(['rooms', 'halls', 'atrium', 'offices', 'maze', 'rooms']);
+  styleName = style;
+  let rw, rh, cols, rows, extraP, mergeP, furn;
+  if (style === 'offices') { rw = randInt(7, 8); rh = randInt(7, 8); cols = randInt(9, 10); rows = randInt(6, 7); extraP = .25; mergeP = .1; furn = 4; }
+  else if (style === 'halls') { rw = randInt(11, 13); rh = randInt(9, 11); cols = randInt(6, 7); rows = randInt(4, 5); extraP = .45; mergeP = .35; furn = 3; }
+  else if (style === 'maze') { rw = randInt(6, 7); rh = randInt(6, 7); cols = randInt(10, 12); rows = randInt(7, 8); extraP = .12; mergeP = .05; furn = 1; }
+  else if (style === 'atrium') { rw = randInt(8, 10); rh = randInt(8, 9); cols = randInt(7, 8); rows = randInt(5, 6); extraP = .3; mergeP = .15; furn = 2; }
+  else { rw = randInt(8, 11); rh = randInt(8, 10); cols = randInt(7, 8); rows = randInt(5, 6); extraP = .3; mergeP = .15; furn = 2; }
+  GW = cols * rw + 1; GH = rows * rh + 1;
+  grid = new Uint8Array(GW * GH);
+  allocBfs();
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (x % rw === 0 || y % rh === 0) grid[I(x, y)] = 1;
+
+  function openBetween(ax, ay, bx, by, full) {
+    if (ay === by) { // vertical wall between horizontally adjacent rooms
+      const wx = Math.max(ax, bx) * rw, y0 = ay * rh + 1, y1 = ay * rh + rh - 1;
+      if (full) { for (let y = y0; y <= y1; y++) grid[I(wx, y)] = 0; return; }
+      const dw = randInt(2, 3), s = randInt(y0, y1 - dw + 1);
+      for (let y = s; y < s + dw; y++) grid[I(wx, y)] = 0;
+    } else {
+      const wy = Math.max(ay, by) * rh, x0 = ax * rw + 1, x1 = ax * rw + rw - 1;
+      if (full) { for (let x = x0; x <= x1; x++) grid[I(x, wy)] = 0; return; }
+      const dw = randInt(2, 3), s = randInt(x0, x1 - dw + 1);
+      for (let x = s; x < s + dw; x++) grid[I(x, wy)] = 0;
+    }
+  }
+  // spanning tree over rooms (randomised DFS) => always fully connected
+  const seen = new Uint8Array(cols * rows);
+  const st = [[randInt(0, cols - 1), randInt(0, rows - 1)]];
+  seen[st[0][1] * cols + st[0][0]] = 1;
+  while (st.length) {
+    const [cx, cy] = st[st.length - 1];
+    const nb = shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]]).map(([dx, dy]) => [cx + dx, cy + dy])
+      .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen[ny * cols + nx]);
+    if (!nb.length) { st.pop(); continue; }
+    const [nx, ny] = nb[0]; seen[ny * cols + nx] = 1;
+    openBetween(cx, cy, nx, ny, Math.random() < mergeP);
+    st.push([nx, ny]);
+  }
+  // extra loops so there are escape routes
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    if (x + 1 < cols && Math.random() < extraP) openBetween(x, y, x + 1, y, Math.random() < mergeP);
+    if (y + 1 < rows && Math.random() < extraP) openBetween(x, y, x, y + 1, Math.random() < mergeP);
+  }
+  const roomIsAtrium = new Uint8Array(cols * rows);
+  if (style === 'atrium') {
+    const aw = randInt(2, 3), ah = 2, ax = randInt(1, cols - aw - 1), ay = randInt(1, rows - ah - 1);
+    for (let y = ay * rh + 1; y < (ay + ah) * rh; y++) for (let x = ax * rw + 1; x < (ax + aw) * rw; x++) grid[I(x, y)] = 0;
+    for (let ry = ay; ry < ay + ah; ry++) for (let rx = ax; rx < ax + aw; rx++) roomIsAtrium[ry * cols + rx] = 1;
+    for (let y = ay * rh + 3; y < (ay + ah) * rh - 2; y += 4) for (let x = ax * rw + 3; x < (ax + aw) * rw - 2; x += 4) {
+      grid[I(x, y)] = 2; if (!connected()) grid[I(x, y)] = 0;
+    }
+  }
+  // furniture / obstacles (kept away from walls so doors stay usable)
+  for (let ry = 0; ry < rows; ry++) for (let rx = 0; rx < cols; rx++) {
+    if (roomIsAtrium[ry * cols + rx]) continue;
+    const k = randInt(0, furn);
+    for (let n = 0; n < k; n++) {
+      const w = randInt(1, 3), h = randInt(1, 2);
+      const x0 = rx * rw + 2, x1 = rx * rw + rw - 2 - w, y0 = ry * rh + 2, y1 = ry * rh + rh - 2 - h;
+      if (x1 < x0 || y1 < y0) continue;
+      const fx = randInt(x0, x1), fy = randInt(y0, y1);
+      const placed = [];
+      for (let y = fy; y < fy + h; y++) for (let x = fx; x < fx + w; x++) if (grid[I(x, y)] === 0) { grid[I(x, y)] = 2; placed.push(I(x, y)); }
+      if (!connected()) placed.forEach(i => grid[i] = 0);
+    }
+  }
+  // openness = how much free space is around a tile (bots avoid dead ends)
+  openness = new Uint8Array(GW * GH);
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    if (grid[I(x, y)]) continue;
+    let c = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (!isWall(x + dx, y + dy)) c++;
+    openness[I(x, y)] = c;
+  }
+}
+
+// ---------- palette per level ----------
+let lastHue = -999;
+const HUE_NAMES = [[15, 'Crimson'], [40, 'Amber'], [65, 'Golden'], [95, 'Lime'], [150, 'Emerald'], [185, 'Teal'], [215, 'Azure'], [250, 'Cobalt'], [280, 'Violet'], [315, 'Magenta'], [345, 'Rose'], [361, 'Crimson']];
+const BUILDINGS = { rooms: ['Mansion', 'Hotel', 'Museum'], halls: ['Mall', 'Warehouse', 'Expo Hall'], atrium: ['Tower', 'Station', 'Plaza'], offices: ['Office Block', 'Academy', 'Hospital'], maze: ['Labyrinth', 'Castle', 'Archive'] };
+function makePalette() {
+  let h, tries = 0;
+  do { h = randInt(0, 359); tries++; } while (tries < 50 && Math.min(Math.abs(h - lastHue), 360 - Math.abs(h - lastHue)) < 70);
+  lastHue = h;
+  const name = HUE_NAMES.find(([lim]) => h < lim)[1];
+  buildingName = `${name} ${pick(BUILDINGS[styleName])}`;
+  palette = {
+    bg: `hsl(${h},30%,10%)`, floor: `hsl(${h},38%,85%)`, floor2: `hsl(${h},38%,80%)`,
+    wall: `hsl(${h},50%,28%)`, wallTop: `hsl(${h},48%,42%)`,
+    furn: `hsl(${(h + 35) % 360},40%,50%)`, furnTop: `hsl(${(h + 35) % 360},45%,64%)`,
+    mmFloor: `hsl(${h},35%,70%)`, mmWall: `hsl(${h},45%,25%)`, accent: `hsl(${h},80%,60%)`
+  };
+}
+
+function buildMinimap() {
+  const s = 3; minimap = document.createElement('canvas'); minimap.width = GW * s; minimap.height = GH * s;
+  const m = minimap.getContext('2d');
+  m.fillStyle = palette.mmFloor; m.fillRect(0, 0, minimap.width, minimap.height);
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const v = grid[I(x, y)]; if (!v) continue;
+    m.fillStyle = v === 1 ? palette.mmWall : palette.furn; m.fillRect(x * s, y * s, s, s);
+  }
+}
+
+// ---------- BFS ----------
+let bDist, bPar, bStamp, bQ, stampN = 0;
+function allocBfs() { const n = GW * GH; bDist = new Int32Array(n); bPar = new Int32Array(n); bStamp = new Int32Array(n); bQ = new Int32Array(n); stampN = 0; tField = new Int32Array(n); }
+// returns number of visited tiles; visited tiles are bQ[0..n)
+function bfsFrom(start, maxD) {
+  stampN++; let h = 0, t = 0;
+  bQ[t++] = start; bStamp[start] = stampN; bDist[start] = 0; bPar[start] = -1;
+  while (h < t) {
+    const i = bQ[h++], d = bDist[i];
+    if (d >= maxD) continue;
+    const n4 = [i + 1, i - 1, i + GW, i - GW];
+    for (let k = 0; k < 4; k++) {
+      const n = n4[k];
+      if (grid[n] !== 0 || bStamp[n] === stampN) continue;
+      bStamp[n] = stampN; bDist[n] = d + 1; bPar[n] = i; bQ[t++] = n;
+    }
+  }
+  return t;
+}
+const visited = i => bStamp[i] === stampN;
+function pathTo(goal) { const p = []; let c = goal; while (c !== -1 && bPar[c] !== -1) { p.push(c); c = bPar[c]; } return p.reverse(); }
+// multi-source distance field from every tagger
+function buildTaggerField() {
+  tField.fill(-1); let h = 0, t = 0;
+  for (const e of ents) if (e.isIt) { const s = tileOf(e); if (tField[s] === -1) { tField[s] = 0; bQ[t++] = s; } }
+  while (h < t) {
+    const i = bQ[h++], d = tField[i];
+    const n4 = [i + 1, i - 1, i + GW, i - GW];
+    for (let k = 0; k < 4; k++) { const n = n4[k]; if (grid[n] !== 0 || tField[n] !== -1) continue; tField[n] = d + 1; bQ[t++] = n; }
+  }
+  stampN++; // bQ reused: invalidate local BFS results
+}
+
+function clearLine(x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1) return true;
+  const nx = -dy / L * (R - 1), ny = dx / L * (R - 1);
+  const steps = Math.ceil(L / 10);
+  for (let s = 0; s <= steps; s++) {
+    const x = x0 + dx * s / steps, y = y0 + dy * s / steps;
+    if (grid[tileOfXY(x, y)] || grid[tileOfXY(x + nx, y + ny)] || grid[tileOfXY(x - nx, y - ny)]) return false;
+  }
+  return true;
+}
+
+// ---------- entities ----------
+const BOT_NAMES = ['Ava', 'Leo', 'Mia', 'Kai', 'Zoe', 'Max', 'Ivy', 'Sam', 'Nia', 'Eli', 'Ray', 'Luna', 'Omar', 'Tess', 'Finn', 'Rin', 'Jade', 'Ben', 'Ada', 'Raj', 'Lia', 'Teo'];
+function makeEntities() {
+  const N = settings.players; const names = botNames;
+  ents = [];
+  for (let i = 0; i < N; i++) {
+    const hue = (i * 360 / N + 200) % 360;
+    ents.push({
+      id: i, isPlayer: i === 0, name: i === 0 ? settings.name : names[i - 1],
+      color: i === 0 ? '#ffd84d' : `hsl(${hue},70%,55%)`,
+      x: 0, y: 0, vx: 0, vy: 0, isIt: false, freeze: 0, noTagId: -1, noTagT: 0,
+      dashT: 0, dashCd: 0, itTime: 0, tags: 0, caught: 0, face: 0,
+      ai: { t: Math.random() * 0.3, path: null, pi: 0, mode: 'wander', wanderT: 0 }
+    });
+    if (!(ents[i].name in totals)) totals[ents[i].name] = 0;
+  }
+  player = ents[0];
+  // roles
+  const K = clamp(settings.taggers, 1, N - 1);
+  let playerIt = settings.role === 'tagger' ? true : settings.role === 'runner' ? false : Math.random() < K / N;
+  const botIdx = shuffle(ents.slice(1).map(e => e.id));
+  let need = K;
+  if (playerIt) { player.isIt = true; need--; }
+  for (let i = 0; i < need; i++) ents[botIdx[i]].isIt = true;
+  // spawn: taggers first, runners far away from them
+  const floors = []; for (let i = 0; i < grid.length; i++) if (grid[i] === 0) floors.push(i);
+  const used = new Set();
+  const place = (e, t) => { used.add(t); e.x = cxOf(t); e.y = cyOf(t); };
+  for (const e of ents) if (e.isIt) { let t; do { t = pick(floors); } while (used.has(t)); place(e, t); }
+  buildTaggerField();
+  const far = floors.filter(t => tField[t] >= 14);
+  for (const e of ents) if (!e.isIt) {
+    let t, tries = 0; const pool = far.length > N * 3 ? far : floors;
+    do { t = pick(pool); tries++; } while ((used.has(t) || [...used].some(u => Math.abs(cxOf(u) - cxOf(t)) + Math.abs(cyOf(u) - cyOf(t)) < TILE * 3)) && tries < 200);
+    place(e, t);
+  }
+}
+
+const diff = () => Math.min(1 + 0.04 * (level - 1), 1.35);
+function speedOf(e) {
+  let s;
+  if (e.isPlayer) s = 215;
+  else if (e.isIt) s = Math.min(192 * diff(), 212);
+  else s = Math.min(172 * diff(), 200);
+  if (e.dashT > 0) s *= 1.65;
+  return s;
+}
+function tryDash(e) {
+  if (e.dashCd > 0 || e.freeze > 0) return;
+  e.dashT = 0.45; e.dashCd = e.isPlayer ? 2.5 : 3.5;
+  if (e.isPlayer) beep(620, 0.08, 'sine', 0.05);
+}
+
+function collide(e) {
+  for (let it = 0; it < 2; it++) {
+    const tx0 = Math.floor((e.x - R) / TILE), tx1 = Math.floor((e.x + R) / TILE);
+    const ty0 = Math.floor((e.y - R) / TILE), ty1 = Math.floor((e.y + R) / TILE);
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      if (!isWall(tx, ty)) continue;
+      const rx = tx * TILE, ry = ty * TILE;
+      const px = clamp(e.x, rx, rx + TILE), py = clamp(e.y, ry, ry + TILE);
+      const dx = e.x - px, dy = e.y - py, d2 = dx * dx + dy * dy;
+      if (d2 < R * R) {
+        if (d2 > 1e-4) { const d = Math.sqrt(d2), p = (R - d) / d; e.x += dx * p; e.y += dy * p; }
+        else { // centre inside a wall: push to nearest open side
+          const cx = rx + TILE / 2, cy = ry + TILE / 2;
+          if (Math.abs(e.x - cx) > Math.abs(e.y - cy)) e.x = e.x < cx ? rx - R : rx + TILE + R; else e.y = e.y < cy ? ry - R : ry + TILE + R;
+        }
+      }
+    }
+  }
+}
+function moveEntity(e, dt) {
+  const mx = e.vx * dt, my = e.vy * dt, L = Math.hypot(mx, my), steps = Math.max(1, Math.ceil(L / 7));
+  for (let s = 0; s < steps; s++) { e.x += mx / steps; e.y += my / steps; collide(e); }
+}
+
+// follow a tile path with simple string-pulling; returns target point or null
+function steerPath(e) {
+  const a = e.ai, p = a.path; if (!p || !p.length) return null;
+  const ct = tileOf(e);
+  for (let j = a.pi; j < Math.min(p.length, a.pi + 8); j++) if (p[j] === ct) { a.pi = j + 1; break; }
+  if (a.pi >= p.length) return null;
+  let tgt = a.pi;
+  for (let j = Math.min(p.length - 1, a.pi + 5); j > a.pi; j--) if (clearLine(e.x, e.y, cxOf(p[j]), cyOf(p[j]))) { tgt = j; break; }
+  return [cxOf(p[tgt]), cyOf(p[tgt])];
+}
+
+function aiTagger(e, dt) {
+  const a = e.ai; a.t -= dt;
+  if (a.t <= 0 || !a.path) {
+    a.t = 0.22 + Math.random() * 0.08;
+    bfsFrom(tileOf(e), 1e9);
+    let best = null, bd = 1e9;
+    for (const r of ents) {
+      if (r.isIt || (e.noTagT > 0 && r.id === e.noTagId)) continue;
+      const rt = tileOf(r); if (!visited(rt)) continue;
+      let d = bDist[rt];
+      if (r.isPlayer) d -= 3; // bots like chasing you a little more
+      if (ents.some(o => o !== e && o.isIt && o.ai.target === r.id)) d += 6;
+      if (r.id === a.target) d -= 2; // stickiness
+      if (d < bd) { bd = d; best = r; }
+    }
+    a.target = best ? best.id : -1;
+    a.path = best ? pathTo(tileOf(best)) : null; a.pi = 0;
+  }
+  const tgt = ents[a.target];
+  let aim = null;
+  if (tgt && !tgt.isIt) {
+    const d = Math.hypot(tgt.x - e.x, tgt.y - e.y);
+    if (d < TILE * 4 && clearLine(e.x, e.y, tgt.x, tgt.y)) {
+      aim = [tgt.x + tgt.vx * 0.2, tgt.y + tgt.vy * 0.2];
+      if (d < TILE * 2.6) tryDash(e);
+    }
+  }
+  if (!aim) aim = steerPath(e);
+  return aim;
+}
+
+function aiRunner(e, dt) {
+  const a = e.ai; a.t -= dt; a.wanderT -= dt;
+  const myT = tileOf(e);
+  const threat = tField[myT] < 0 ? 999 : tField[myT];
+  if (a.t <= 0) {
+    a.t = 0.18 + Math.random() * 0.1;
+    if (threat <= 11) {
+      a.mode = 'flee';
+      const n = bfsFrom(myT, 9);
+      let best = -1, bs = -1e9;
+      for (let k = 1; k < n; k++) {
+        const t = bQ[k], sd = bDist[t]; let td = tField[t]; if (td < 0) td = 999;
+        if (sd >= td) continue; // tagger would get there first
+        const s = td * 1.0 - sd * 0.3 + openness[t] * 0.09 + Math.random() * 0.6;
+        if (s > bs) { bs = s; best = t; }
+      }
+      if (best < 0) { // cornered: just step to any neighbour that's further away
+        let bv = -1; for (const n of [myT + 1, myT - 1, myT + GW, myT - GW]) if (!grid[n] && tField[n] > bv) { bv = tField[n]; best = n; }
+        a.path = best >= 0 ? [best] : null;
+      } else a.path = pathTo(best);
+      a.pi = 0;
+      if (threat <= 3) tryDash(e);
+    } else if (a.mode === 'flee' || !a.path || a.pi >= a.path.length || a.wanderT <= 0) {
+      a.mode = 'wander'; a.wanderT = rand(3, 6);
+      const n = bfsFrom(myT, 22);
+      let best = -1, bs = -1;
+      for (let k = 0; k < 12; k++) {
+        const t = bQ[randInt(0, n - 1)];
+        const s = openness[t] + bDist[t] * 0.5 + (tField[t] < 0 ? 0 : Math.min(tField[t], 30));
+        if (bDist[t] >= 6 && s > bs) { bs = s; best = t; }
+      }
+      a.path = best >= 0 ? pathTo(best) : null; a.pi = 0;
+    }
+  }
+  return steerPath(e);
+}
+
+// ---------- input ----------
+const keys = {};
+addEventListener('keydown', ev => {
+  keys[ev.code] = true;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(ev.code) && state === 'play') ev.preventDefault();
+  if ((ev.code === 'Space' || ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') && state === 'play') tryDash(player);
+  if ((ev.code === 'Escape' || ev.code === 'KeyP') && (state === 'play' || state === 'pause')) togglePause();
+  if (ev.code === 'Enter' && state === 'results') nextLevel();
+});
+addEventListener('keyup', ev => { keys[ev.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'play') togglePause(); });
+
+const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+let stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
+const stickEl = $('stick'), knobEl = $('knob');
+cv.addEventListener('touchstart', ev => {
+  for (const t of ev.changedTouches) if (stick.id === null) {
+    stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 };
+    stickEl.style.display = 'block'; stickEl.style.left = t.clientX + 'px'; stickEl.style.top = t.clientY + 'px';
+    knobEl.style.transform = '';
+  }
+  ev.preventDefault();
+}, { passive: false });
+cv.addEventListener('touchmove', ev => {
+  for (const t of ev.changedTouches) if (t.identifier === stick.id) {
+    let dx = t.clientX - stick.ox, dy = t.clientY - stick.oy; const L = Math.hypot(dx, dy), M = 50;
+    if (L > M) { dx *= M / L; dy *= M / L; }
+    stick.x = dx / M; stick.y = dy / M;
+    knobEl.style.transform = `translate(${dx}px,${dy}px)`;
+  }
+  ev.preventDefault();
+}, { passive: false });
+const endTouch = ev => { for (const t of ev.changedTouches) if (t.identifier === stick.id) { stick.id = null; stick.x = stick.y = 0; stickEl.style.display = 'none'; } };
+cv.addEventListener('touchend', endTouch); cv.addEventListener('touchcancel', endTouch);
+$('dashBtn').addEventListener('touchstart', ev => { ev.preventDefault(); if (state === 'play') tryDash(player); }, { passive: false });
+$('dashBtn').addEventListener('click', () => { if (state === 'play') tryDash(player); });
+
+function playerInput() {
+  let x = 0, y = 0;
+  if (keys.KeyA || keys.ArrowLeft) x -= 1; if (keys.KeyD || keys.ArrowRight) x += 1;
+  if (keys.KeyW || keys.ArrowUp) y -= 1; if (keys.KeyS || keys.ArrowDown) y += 1;
+  if (stick.id !== null) { x += stick.x; y += stick.y; }
+  const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; }
+  return [x, y];
+}
+
+// ---------- messages ----------
+function flash(text, color = '#fff', dur = 1.6) { const f = $('flash'); f.textContent = text; f.style.color = color; f.style.opacity = 1; flashT = dur; }
+function feed(html) {
+  const f = $('feed'), d = document.createElement('div'); d.innerHTML = html; f.appendChild(d);
+  while (f.children.length > 5) f.removeChild(f.firstChild);
+  setTimeout(() => d.remove(), 6000);
+}
+const tagName = e => `<span style="color:${e.color};font-weight:700">${e.isPlayer ? 'YOU' : e.name}</span>`;
+function burst(x, y, color) { for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, s = rand(60, 260); particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(.4, .8), color }); } }
+
+// ---------- game flow ----------
+function startGame() {
+  const N = clamp(parseInt($('inPlayers').value) || 6, 2, 20);
+  settings = {
+    name: ($('inName').value || 'You').trim().slice(0, 12) || 'You',
+    players: N,
+    taggers: clamp(parseInt($('inTaggers').value) || 1, 1, N - 1),
+    minutes: clamp(parseFloat($('inMinutes').value) || 2, 0.25, 30),
+    role: $('inRole').value
+  };
+  $('inPlayers').value = settings.players; $('inTaggers').value = settings.taggers; $('inMinutes').value = settings.minutes;
+  try { localStorage.setItem('vnTagSettings', JSON.stringify(settings)); } catch (e) {}
+  level = 0; totals = {}; botNames = shuffle(BOT_NAMES.slice());
+  nextLevel();
+}
+function nextLevel() {
+  level++;
+  generateBuilding(); makePalette(); buildMinimap(); makeEntities();
+  timeLeft = totalTime = settings.minutes * 60; releaseT = 3;
+  for (const e of ents) if (e.isIt) e.freeze = releaseT;
+  particles = []; $('feed').innerHTML = '';
+  $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
+  $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
+  $('levelName').textContent = `Level ${level} · ${buildingName}`;
+  state = 'play';
+  flash(player.isIt ? `You're IT! Released in 3…` : `RUN! Taggers released in 3…`, player.isIt ? '#ff4d5e' : '#2fbf71', 2.6);
+  beep(440, 0.15, 'triangle', 0.06);
+  last = performance.now();
+}
+function togglePause() {
+  if (state === 'play') { state = 'pause'; $('pause').classList.remove('hidden'); }
+  else if (state === 'pause') { state = 'play'; $('pause').classList.add('hidden'); last = performance.now(); }
+}
+function toMenu() {
+  state = 'menu'; $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
+  $('results').classList.add('hidden'); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden');
+}
+function endLevel() {
+  state = 'results';
+  const order = ents.slice().sort((a, b) => a.itTime - b.itTime || b.tags - a.tags);
+  const N = order.length;
+  order.forEach((e, i) => { e.pts = N - i; totals[e.name] = (totals[e.name] || 0) + e.pts; });
+  const rank = order.indexOf(player) + 1;
+  $('resTitle').textContent = rank === 1 ? '🏆 You win the level!' : rank <= Math.ceil(N / 2) ? `Nice run — #${rank} of ${N}` : `#${rank} of ${N} — try again!`;
+  $('resSub').textContent = `Level ${level} · ${buildingName}. Least time as IT wins. Next level: new building, new colour.`;
+  $('resBody').innerHTML = order.map((e, i) =>
+    `<tr class="${e.isPlayer ? 'me' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${e.color}"></span>${escapeHtml(e.name)}${e.isIt ? ' 🔴' : ''}</td><td>${e.itTime.toFixed(1)}s</td><td>${e.tags}</td><td>+${e.pts}</td><td>${totals[e.name]}</td></tr>`).join('');
+  $('results').classList.remove('hidden'); $('touch').classList.add('hidden');
+  beep(rank === 1 ? 880 : 330, 0.35, 'triangle', 0.07);
+}
+const escapeHtml = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+$('startBtn').onclick = startGame;
+$('nextBtn').onclick = nextLevel;
+$('menuBtn').onclick = toMenu;
+$('quitBtn').onclick = toMenu;
+$('resumeBtn').onclick = togglePause;
+$('pauseBtn').onclick = togglePause;
+$('inPlayers').addEventListener('input', () => { const n = parseInt($('inPlayers').value) || 2; $('inTaggers').max = Math.max(1, n - 1); });
+try { const s = JSON.parse(localStorage.getItem('vnTagSettings')); if (s) { $('inName').value = s.name; $('inPlayers').value = s.players; $('inTaggers').value = s.taggers; $('inMinutes').value = s.minutes; $('inRole').value = s.role; } } catch (e) {}
+
+// ---------- update ----------
+function update(dt) {
+  timeLeft -= dt;
+  if (releaseT > 0) { releaseT -= dt; if (releaseT <= 0) { flash('GO!', '#ffd84d', 1); beep(880, 0.2, 'triangle', 0.07); } }
+  tFieldT -= dt; if (tFieldT <= 0) { buildTaggerField(); tFieldT = 0.2; }
+
+  for (const e of ents) {
+    if (e.isIt) e.itTime += dt;
+    e.dashT = Math.max(0, e.dashT - dt); e.dashCd = Math.max(0, e.dashCd - dt); e.noTagT = Math.max(0, e.noTagT - dt);
+    if (e.freeze > 0) { e.freeze -= dt; e.vx *= 0.8; e.vy *= 0.8; continue; }
+    let dx = 0, dy = 0, mul = 1;
+    if (e.isPlayer) { [dx, dy] = playerInput(); }
+    else {
+      const aim = e.isIt ? aiTagger(e, dt) : aiRunner(e, dt);
+      if (aim) { const ax = aim[0] - e.x, ay = aim[1] - e.y, L = Math.hypot(ax, ay); if (L > 2) { dx = ax / L; dy = ay / L; } }
+      if (!e.isIt && e.ai.mode === 'wander') mul = 0.72;
+    }
+    const sp = speedOf(e) * mul, k = Math.min(1, dt * (e.isPlayer ? 14 : 10));
+    e.vx += (dx * sp - e.vx) * k; e.vy += (dy * sp - e.vy) * k;
+    if (Math.hypot(e.vx, e.vy) > 20) e.face = Math.atan2(e.vy, e.vx);
+  }
+  for (const e of ents) moveEntity(e, dt);
+  // gentle separation so bots don't stack
+  for (let i = 0; i < ents.length; i++) for (let j = i + 1; j < ents.length; j++) {
+    const a = ents[i], b = ents[j]; if (a.isIt !== b.isIt) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d > 0 && d < R * 2) { const p = (R * 2 - d) / 2 / d; a.x -= dx * p; a.y -= dy * p; b.x += dx * p; b.y += dy * p; collide(a); collide(b); }
+  }
+  // tagging
+  for (const t of ents) {
+    if (!t.isIt || t.freeze > 0) continue;
+    for (const r of ents) {
+      if (r.isIt || (t.noTagT > 0 && r.id === t.noTagId)) continue;
+      if (Math.hypot(r.x - t.x, r.y - t.y) < R * 2 + 3) {
+        t.isIt = false; r.isIt = true; t.tags++; r.caught++;
+        r.freeze = 1.2; r.noTagId = t.id; r.noTagT = 3.2; r.dashT = 0; r.ai.path = null; t.ai.path = null; t.ai.t = 0;
+        burst(r.x, r.y, '#ff4d5e'); tFieldT = 0;
+        if (r.isPlayer) { flash(`${t.name} tagged you — you're IT!`, '#ff4d5e'); beep(220, 0.3, 'sawtooth', 0.06); }
+        else if (t.isPlayer) { flash(`You tagged ${r.name}! RUN!`, '#2fbf71'); beep(760, 0.18, 'square', 0.06); }
+        feed(`${tagName(t)} tagged ${tagName(r)}`);
+        break;
+      }
+    }
+  }
+  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; }
+  particles = particles.filter(p => p.life > 0);
+  if (flashT > 0) { flashT -= dt; if (flashT <= 0) $('flash').style.opacity = 0; }
+  if (timeLeft <= 10 && Math.ceil(timeLeft) !== Math.ceil(timeLeft + dt) && timeLeft > 0) beep(990, 0.05, 'square', 0.04);
+  if (timeLeft <= 0) endLevel();
+}
+
+// ---------- render ----------
+let camX = 0, camY = 0;
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function render(now) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = palette ? palette.bg : '#111'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!grid || !player) return;
+  const scale = DPR * Math.max(innerWidth, innerHeight) / (TILE * 24);
+  camX += (player.x - camX) * 0.18; camY += (player.y - camY) * 0.18;
+  const vw = cv.width / scale, vh = cv.height / scale;
+  ctx.setTransform(scale, 0, 0, scale, cv.width / 2 - camX * scale, cv.height / 2 - camY * scale);
+  const x0 = Math.max(0, Math.floor((camX - vw / 2) / TILE) - 1), x1 = Math.min(GW - 1, Math.ceil((camX + vw / 2) / TILE) + 1);
+  const y0 = Math.max(0, Math.floor((camY - vh / 2) / TILE) - 1), y1 = Math.min(GH - 1, Math.ceil((camY + vh / 2) / TILE) + 1);
+  // floor
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (grid[I(x, y)] === 1) continue;
+    ctx.fillStyle = (x + y) & 1 ? palette.floor : palette.floor2; ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+  }
+  // shadows of walls on floor
+  ctx.fillStyle = 'rgba(0,0,0,.13)';
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (grid[I(x, y)] && !isWall(x, y + 1)) ctx.fillRect(x * TILE, (y + 1) * TILE, TILE, 9);
+  // walls and furniture
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const v = grid[I(x, y)]; if (!v) continue;
+    const px = x * TILE, py = y * TILE;
+    if (v === 1) {
+      ctx.fillStyle = palette.wall; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = palette.wallTop; ctx.fillRect(px, py, TILE, isWall(x, y + 1) ? TILE : TILE - 10);
+    } else {
+      ctx.fillStyle = palette.furn; roundRect(px + 3, py + 3, TILE - 6, TILE - 6, 6); ctx.fill();
+      ctx.fillStyle = palette.furnTop; roundRect(px + 3, py + 3, TILE - 6, TILE - 14, 6); ctx.fill();
+    }
+  }
+  // particles
+  for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life / 0.8); ctx.fillStyle = p.color; ctx.fillRect(p.x - 3, p.y - 3, 6, 6); }
+  ctx.globalAlpha = 1;
+  // entities
+  const t = now / 1000;
+  const sorted = ents.slice().sort((a, b) => a.y - b.y);
+  for (const e of sorted) {
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + R * 0.8, R * 0.95, R * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    if (e.isIt) {
+      ctx.strokeStyle = `rgba(255,60,80,${0.5 + 0.4 * Math.sin(t * 8)})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(e.x, e.y, R + 7 + Math.sin(t * 8) * 2, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (e.dashT > 0) { ctx.fillStyle = 'rgba(77,195,255,.35)'; ctx.beginPath(); ctx.arc(e.x - e.vx * 0.05, e.y - e.vy * 0.05, R, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = e.color; ctx.beginPath(); ctx.arc(e.x, e.y, R, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = e.isPlayer ? 4 : 2.5; ctx.strokeStyle = e.isPlayer ? '#fff' : 'rgba(0,0,0,.55)'; ctx.stroke();
+    // eyes
+    const fx = Math.cos(e.face), fy = Math.sin(e.face);
+    ctx.fillStyle = '#fff';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(e.x + fx * 5 - fy * 4.5 * s, e.y + fy * 5 + fx * 4.5 * s, 3.4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#111';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(e.x + fx * 6.5 - fy * 4.5 * s, e.y + fy * 6.5 + fx * 4.5 * s, 1.7, 0, Math.PI * 2); ctx.fill(); }
+    // label
+    ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+    const label = e.isPlayer ? 'YOU' : e.name;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(label, e.x, e.y - R - 8); ctx.fillStyle = '#fff'; ctx.fillText(label, e.x, e.y - R - 8);
+    if (e.isIt) {
+      ctx.fillStyle = '#ff4d5e'; roundRect(e.x - 11, e.y - R - 33, 22, 14, 4); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px system-ui, sans-serif'; ctx.fillText('IT', e.x, e.y - R - 22);
+    }
+    if (e.freeze > 0) {
+      ctx.font = 'bold 18px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+      ctx.strokeText(Math.ceil(e.freeze), e.x, e.y + 6); ctx.fillText(Math.ceil(e.freeze), e.x, e.y + 6);
+    }
+  }
+
+  // screen-space overlays
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // edge arrows: show where taggers are (runner) or nearest runner (tagger)
+  const targets = player.isIt
+    ? ents.filter(e => !e.isIt).sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y)).slice(0, 1)
+    : ents.filter(e => e.isIt);
+  for (const e of targets) {
+    const sx = cv.width / 2 + (e.x - camX) * scale, sy = cv.height / 2 + (e.y - camY) * scale, m = 34 * DPR;
+    if (sx > m && sy > m && sx < cv.width - m && sy < cv.height - m) continue;
+    const ang = Math.atan2(sy - cv.height / 2, sx - cv.width / 2);
+    const ex = clamp(sx, m, cv.width - m), ey = clamp(sy, m, cv.height - m);
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
+    ctx.fillStyle = player.isIt ? '#2fbf71' : '#ff4d5e';
+    ctx.beginPath(); ctx.moveTo(16 * DPR, 0); ctx.lineTo(-8 * DPR, -10 * DPR); ctx.lineTo(-8 * DPR, 10 * DPR); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // minimap
+  const mmW = (innerWidth < 600 ? 120 : 190) * DPR, mmH = mmW * GH / GW, mx = cv.width - mmW - 12 * DPR, my = 12 * DPR;
+  ctx.globalAlpha = 0.9; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(mx - 4 * DPR, my - 4 * DPR, mmW + 8 * DPR, mmH + 8 * DPR);
+  ctx.drawImage(minimap, mx, my, mmW, mmH); ctx.globalAlpha = 1;
+  const ms = mmW / (GW * TILE);
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1 * DPR;
+  ctx.strokeRect(mx + (camX - vw / 2) * ms, my + (camY - vh / 2) * ms, vw * ms, vh * ms);
+  for (const e of ents) {
+    ctx.fillStyle = e.isIt ? '#ff2d40' : e.color;
+    ctx.beginPath(); ctx.arc(mx + e.x * ms, my + e.y * ms, (e.isPlayer ? 4 : 3) * DPR, 0, Math.PI * 2); ctx.fill();
+    if (e.isPlayer) { ctx.strokeStyle = '#fff'; ctx.stroke(); }
+  }
+}
+
+function updateHud() {
+  const role = $('role');
+  role.textContent = player.isIt ? (player.freeze > 0 ? `YOU'RE IT (${Math.ceil(player.freeze)})` : "YOU'RE IT — TAG SOMEONE!") : 'RUNNER — DON\'T GET TAGGED';
+  role.className = player.isIt ? 'it' : 'run';
+  const taggers = ents.filter(e => e.isIt).length;
+  $('stats').innerHTML = `Your time as IT: <b>${player.itTime.toFixed(1)}s</b> · Tags: <b>${player.tags}</b><br>${ents.length} players · ${taggers} IT`;
+  $('dashBar').style.width = (player.dashCd > 0 ? (1 - player.dashCd / 2.5) * 100 : 100) + '%';
+  const tm = $('timer'); tm.textContent = fmt(timeLeft); tm.classList.toggle('low', timeLeft <= 10);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state === 'play') { update(dt); if (state === 'play') updateHud(); }
+  if (state !== 'menu') render(now); else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0d1020'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__tag = { get ents() { return ents; }, get state() { return state; }, get grid() { return grid; }, nextLevel, startGame, sim(sec) { const t0 = performance.now(); for (let i = 0; i < sec * 60 && state === 'play'; i++) update(1 / 60); return performance.now() - t0; }, set timeLeft(v) { timeLeft = v; } };
+})();
+</script>
+</body>
+</html>
