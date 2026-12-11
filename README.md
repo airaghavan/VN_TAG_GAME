@@ -9,7 +9,6 @@ A browser game of tag inside a giant building. You're one player; everyone else 
 - **Number of taggers** (how many are "IT" at once)
 - **Timer per level** in minutes (default 2)
 - **Starting role**: Random, Runner, or Tagger
-- **Game speed**: Slow, Normal, or Fast
 
 ## Rules
 - **Tagger (IT):** touch a runner to tag them. They become IT and you become a runner.
